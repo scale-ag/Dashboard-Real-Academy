@@ -158,3 +158,11 @@
 .split-bar{display:flex; height:26px; border-radius:8px; overflow:hidden; background:var(--bg)}
 .split-bar i{display:flex; align-items:center; justify-content:center; font-style:normal; font-size:11.5px; font-weight:700; color:#0B1220}
 .hm .tbl-daily{max-height:360px}
+/* seleção (filtro de campanha/conjunto/anúncio) */
+.hm table.dt.tree tbody tr[data-lv]{cursor:pointer}
+.hm table.dt.tree tbody tr.sel td,.hm table.dt tbody tr.sel td{background:var(--selected)!important}
+.hm table.dt.tree tbody tr.sel td.dim{box-shadow:inset 3px 0 0 var(--accent-blue)}
+.hm table.dt.xs-tbl tbody tr[data-lv]{cursor:pointer}
+.caret{cursor:pointer; padding:2px 0}
+.hm .caret:hover{color:var(--accent-blue)}
+#selBar{position:sticky; top:72px; margin:0 0 12px}

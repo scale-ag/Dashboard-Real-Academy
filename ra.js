@@ -103,7 +103,27 @@ const famDot=f=>`<span class="fdot" style="background:var(${FAM_VAR[f]||'--f-tot
 function bounds(){ const ds=[]; Object.keys(FN).forEach(k=>FN[k].daily.forEach(d=>{ if(isDate(d.date)) ds.push(d.date); })); ds.sort(); return [ds[0]||'',ds[ds.length-1]||'']; }
 const B=bounds(), minDate=B[0], maxDate=B[1];   // "Hoje" = data mais recente com dados
 const PRESETS=[['hoje','Hoje'],['ontem','Ontem'],['mes','Este mês'],['7d','7 dias'],['14d','14 dias'],['30d','30 dias'],['tudo','Tudo']];
-const ST={page:'total',period:'tudo',custom:null,onlyTracked:false,evPicked:false,evKey:'',xsLevel:'ad',treeSort:{},expanded:{},treeInit:{}};
+const ST={sel:{c:new Set(),s:new Set(),a:new Set()},page:'total',period:'tudo',custom:null,onlyTracked:false,evPicked:false,evKey:'',xsLevel:'ad',treeSort:{},expanded:{},treeInit:{}};
+const SEP='\u0001';
+const selActive=()=>ST.sel.c.size+ST.sel.s.size+ST.sel.a.size>0;
+function selClear(){ ST.sel.c.clear(); ST.sel.s.clear(); ST.sel.a.clear(); }
+// OU entre os itens marcados: a linha entra se a campanha, o conjunto ou o anúncio dela estiver selecionado
+const selPass=r=>ST.sel.c.has(r.campaign)||ST.sel.s.has(r.campaign+SEP+r.adset)||ST.sel.a.has(r.campaign+SEP+r.adset+SEP+r.ad);
+function selToggle(lv,key,ctrl){
+  const set=ST.sel[lv];
+  if(ctrl){ set.has(key)?set.delete(key):set.add(key); return; }
+  const only=set.has(key)&&selActive()&&ST.sel.c.size+ST.sel.s.size+ST.sel.a.size===1;
+  selClear(); if(!only) set.add(key);
+}
+// funil "virtual" só com as linhas selecionadas (grain = campanha × conjunto × anúncio × dia)
+function buildSelFn(fn){
+  const g=fn._grain.filter(selPass), dm={}, T={spend:0,spendRaw:0,impr:0,clicks:0,lpv:0,leads:0,leadsDated:0,leadsEst:0,attr:0};
+  g.forEach(r=>{ const x=dm[r.date]||(dm[r.date]={date:r.date,sp:0,spr:0,im:0,ck:0,lp:0,ld:0,ldT:0});
+    x.sp+=r.spend; x.spr+=r.spendRaw; x.im+=r.impr; x.ck+=r.clicks; x.lp+=r.lpv; x.ld+=r.leads; if(r.campaign!==SR) x.ldT+=r.leads;
+    T.spend+=r.spend; T.spendRaw+=r.spendRaw; T.impr+=r.impr; T.clicks+=r.clicks; T.lpv+=r.lpv; T.leads+=r.leads; if(r.campaign!==SR) T.attr+=r.leads; });
+  T.leadsDated=T.leads;
+  return {key:fn.key, sel:true, daily:Object.keys(dm).map(k=>dm[k]).sort((a,b)=>a.date.localeCompare(b.date)), _grain:g, totals:T, capDist:fn.capDist, expDist:fn.expDist, dispDist:fn.dispDist};
+}
 function rangeFor(k){
   if(k==='custom'&&ST.custom) return ST.custom;
   if(k==='hoje') return [maxDate,maxDate];
@@ -242,13 +262,16 @@ function funnelNote(cfg){
   return 'Investimento = campanhas <b>sem "typeform"</b> a partir de 30/06/2026 (lançamento do Pop-up).';
 }
 function renderFunnelPage(fk){
-  const fn=FN[fk], cfg=CFG[fk], isTudo=ST.period==='tudo', rng=rangeFor(ST.period), prng=prevRange(rng);
+  const base=FN[fk], cfg=CFG[fk], isTudo=ST.period==='tudo', rng=rangeFor(ST.period), prng=prevRange(rng);
+  const sel=selActive(), fn=sel?buildSelFn(base):base;
   const a=aggFunnel(fn,rng,isTudo), p=aggFunnel(fn,prng,false), days=daysInRange(fn,rng);
-  const T=fn.totals, tl=T.leads||0, noCamp=tl-(T.attr||0), est=T.leadsEst||0;
+  const T=base.totals, tl=T.leads||0, noCamp=tl-(T.attr||0), est=T.leadsEst||0;
   const showTrk=noCamp>0.10*(tl||1);
-  const hasSalesBlocks=cfg.isAll||cfg.standalone;
-  const sInfo=salesAgg(cfg.salesKey,rng,isTudo);
-  const prodLeads=FN[cfg.allKey]?aggFunnel(FN[cfg.allKey],rng,isTudo).leads:a.leads;
+  const hasSalesBlocks=(cfg.isAll||cfg.standalone)&&!sel;
+  let sInfo, prodLeads;
+  if(sel){ // com filtro de campanha: vendas = ingressos cruzados (aba Vendas) dos itens selecionados
+    let ing=0; fn._grain.forEach(r=>{ if(isTudo||inRange(r.date,rng)) ing+=r.vd; }); sInfo={ing,crossed:true}; prodLeads=a.leads;
+  } else { sInfo=salesAgg(cfg.salesKey,rng,isTudo); prodLeads=FN[cfg.allKey]?aggFunnel(FN[cfg.allKey],rng,isTudo).leads:a.leads; }
 
   // ---- avisos
   const warns=[];
@@ -289,7 +312,7 @@ function renderFunnelPage(fk){
       <div class="fh-s">${funnelNote(cfg)} Valores com imposto Meta ×${String(TAX).replace('.',',')} (13,85%).</div>
     </div>
     ${warns.map(w=>'<div class="warnbar">ⓘ '+w+'</div>').join('')}
-    ${evHtml}${trkHtml}
+    ${selBarHtml()}${evHtml}${trkHtml}
     <h2 class="sec-title">Funil de captação &amp; combinação diária</h2>
     <div class="grid funnel-grid">
       <div class="card"><div class="funnel" id="fFunnel"></div>
@@ -301,12 +324,12 @@ function renderFunnelPage(fk){
     </div>
     <div class="table-chart-pair"><div class="thead-title">Visão diária <span class="tt-hint">mais recente no topo · heatmap por coluna (custo em vermelho, volume e taxas em verde) · CPL colorido contra a mediana do período (verde ≤ 0,8× · amarelo ≤ 1,35× · vermelho acima)</span></div>
       <div class="tbl-wrap tbl-daily"><table class="dt" id="fDaily"></table></div></div>
-    ${salesSec}
+    ${salesSec}${sel&&(cfg.isAll||cfg.standalone)?'<div class="empty-card" style="margin-top:16px">Os blocos do comercial (<b>Vendas &amp; Faturamento</b>, <b>Real Club</b> e <b>ROAS final</b>) não são separados por campanha, então ficam ocultos enquanto há filtro de campanha, conjunto ou anúncio. As vendas dos itens selecionados aparecem em <b>Quem está vendendo</b>.</div>':''}
     <h2 class="sec-title">Perfil dos leads <small>base completa do funil, sem filtro de data</small></h2><div id="fDist"></div>
     <h2 class="sec-title">Insights · escalar, pausar e revisar</h2><div class="ins-grid" id="fIns"></div>
     <h2 class="sec-title">Quem está vendendo <small>compradores da aba Vendas (Eduzz) cruzados com os leads</small></h2><div id="fXs"></div>
     <h2 class="sec-title">Otimização · Campanha › Conjunto › Anúncio</h2>
-    <div class="table-chart-pair"><div class="thead-title">Árvore de otimização <span class="tt-hint">clique numa campanha para abrir os conjuntos e num conjunto para ver os anúncios · clique no cabeçalho para ordenar</span></div>
+    <div class="table-chart-pair"><div class="thead-title">Árvore de otimização <span class="tt-hint"><b>clique numa linha para filtrar a aba inteira</b> (Ctrl/⌘ = vários; clique de novo para limpar) · a seta ▶ abre os conjuntos e anúncios · clique no cabeçalho para ordenar</span></div>
       <div class="tree-legend" id="fTreeLeg"></div><div class="tbl-wrap tbl-tree"><table class="dt tree" id="fTree"></table></div></div>`;
 
   renderSteps(cfg,a,p,sInfo,prodLeads);
@@ -317,7 +340,8 @@ function renderFunnelPage(fk){
   renderDist(cfg,fn);
   renderInsights(cfg,fn,rng,isTudo);
   renderXSales(cfg,fn,rng,isTudo);
-  renderTree(cfg,fn,rng,isTudo);
+  renderTree(cfg,base,rng,isTudo);
+  bindSelBar();
 
   const bt=$('btnTrack'); if(bt) bt.addEventListener('click',()=>{ ST.onlyTracked=!ST.onlyTracked; renderPage(); });
   const er=$('evrow'); if(er) er.addEventListener('click',e=>{
@@ -326,6 +350,20 @@ function renderFunnelPage(fk){
     if(ST.period==='custom'&&ST.custom&&ST.custom[0]===w0&&ST.custom[1]===w1&&ST.evPicked){ ST.period='tudo'; ST.custom=null; ST.evPicked=false; }
     else { ST.custom=[w0,w1]; ST.period='custom'; ST.evPicked=true; ST.evKey=cfg.salesKey; }
     syncPeriodLabel(); renderPage(); });
+}
+
+/* ---- barra de filtro (campanha / conjunto / anúncio) ---- */
+function selBarHtml(){
+  if(!selActive()) return '';
+  const chip=(lv,k)=>{ const p=k.split(SEP), lab={c:'Campanha',s:'Conjunto',a:'Anúncio'}[lv];
+    return `<span class="fchip" title="${esc(p.map(prettyName).join(' › '))}"><em>${lab}</em> ${esc(short(prettyName(p[p.length-1]),60))}<button type="button" data-lv="${lv}" data-k="${encodeURIComponent(k)}" title="remover">✕</button></span>`; };
+  const chips=[].concat([...ST.sel.c].map(k=>chip('c',k)),[...ST.sel.s].map(k=>chip('s',k)),[...ST.sel.a].map(k=>chip('a',k))).join('');
+  return `<div class="filter-bar" id="selBar"><span class="fb-t">Filtrando a aba por:</span>${chips}<button type="button" class="btn" id="selClear" style="padding:4px 10px;margin-left:auto">Limpar filtro</button></div>`;
+}
+function bindSelBar(){
+  const b=$('selBar'); if(!b) return;
+  b.querySelectorAll('.fchip button').forEach(x=>x.addEventListener('click',()=>{ ST.sel[x.dataset.lv].delete(decodeURIComponent(x.dataset.k)); renderPage(); }));
+  const c=$('selClear'); if(c) c.addEventListener('click',()=>{ selClear(); renderPage(); });
 }
 
 /* ---- 1+2: cartões do funil (vertical) ---- */
@@ -339,7 +377,7 @@ function renderSteps(cfg,a,p,s,prodLeads){
     step('Cliques no link',intf(a.clicks),[['CPC',money(dv(a.spend,a.clicks))],['CTR',pctr(dv(a.clicks,a.impr))]],'--c1',delta(a.clicks,p.clicks))+
     step('Visualizações da página',intf(a.lpv),[['Custo/visualização',money(dv(a.spend,a.lpv))],['Connect rate',pctr(dv(a.lpv,a.clicks))]],'--c4',delta(a.lpv,p.lpv))+
     step('Leads',intf(a.leads),[['CPL',money(cpl),'cac'],['Conv. da página',pctr(dv(a.leads,a.lpv))],['CPL s/ imposto',money(dv(a.spendRaw,a.leads))]],'--heat-fat',delta(a.leads,p.leads)+(ok(pcpl)&&pcpl>0?' <span class="dl-sub">CPL '+delta(cpl,pcpl,true)+'</span>':''))+
-    step('Conversão em vendas',pct2r(conv),[['Ingressos',intf(s.ing)],['Custo por venda',s.ing?money0(cpv):'—','roas']],'--tier-funil','');
+    step(s.crossed?'Conversão em vendas (cruzadas)':'Conversão em vendas',pct2r(conv),[[s.crossed?'Ingressos cruzados':'Ingressos',intf(s.ing)],['Custo por venda',s.ing?money0(cpv):'—','roas']],'--tier-funil','');
 }
 function renderHF(a,s){
   const steps=[['Impressões',a.impr,null,'quem viu o anúncio'],['Cliques',a.clicks,['CTR',dv(a.clicks,a.impr),'clica','clicam']],
@@ -543,7 +581,8 @@ function renderXSales(cfg,fn,rng,isTudo){
   const keyf=lv==='ad'?r=>r.campaign===SR?null:r.campaign+'\u0001'+r.adset+'\u0001'+r.ad:(lv==='adset'?r=>r.campaign===SR?null:r.campaign+'\u0001'+r.adset:r=>r.campaign===SR?null:r.campaign);
   const rk=aggBySales(rows,keyf).filter(n=>n.vd>0||n.fc>0).sort((x,y)=>(y.vd-x.vd)||(y.fv-x.fv)||(y.fc-x.fc));
   const trs=rk.slice(0,15).map((n,i)=>{ const p=n.key.split('\u0001'), nm=prettyName(p[p.length-1]), path=p.slice(0,-1).map(prettyName).join(' › ');
-    return `<tr><td class="dim pos">${i+1}</td><td class="dim"><div class="xs-nm" title="${esc(p.join(' › '))}">${esc(nm)}</div>${path?`<div class="xs-path">${esc(path)}</div>`:''}</td>
+    const lvk=lv==='ad'?'a':(lv==='adset'?'s':'c');
+    return `<tr class="${ST.sel[lvk].has(n.key)?'sel':''}" data-lv="${lvk}" data-sk="${encodeURIComponent(n.key)}"><td class="dim pos">${i+1}</td><td class="dim"><div class="xs-nm" title="${esc(p.join(' › '))}">${esc(nm)}</div>${path?`<div class="xs-path">${esc(path)}</div>`:''}</td>
       <td>${money0(n.spend)}</td><td>${intf(n.leads)}</td><td>${n.vd>0?'<b>'+intf(n.vd)+'</b> <span class="muted">'+money0(n.fv)+'</span>':'—'}</td><td>${n.vd>0&&n.spend>0?money0(dv(n.spend,n.vd)):'—'}</td>${roasCell(n.fv,n.spend)}
       <td>${(n.vc>0||n.fc>0)?'<b>'+intf(n.vc)+'</b> <span class="muted">'+money0(n.fc)+'</span>':'—'}</td>${roasCell(n.fv+n.fc,n.spend)}</tr>`; }).join('')
     ||'<tr><td class="dim" colspan="9" style="color:var(--muted)">Nenhuma venda cruzada com campanha rastreada neste período.</td></tr>';
@@ -554,6 +593,7 @@ function renderXSales(cfg,fn,rng,isTudo){
     <p class="note" style="padding:0 15px 12px">${t.vdU>0?'+ <b>'+intf(t.vdU)+'</b> ingresso'+(t.vdU>1?'s':'')+' de leads sem campanha rastreada não entram no ranking · ':''}gasto e leads = do período filtrado; a venda entra no dia da compra · a venda oficial por dia continua vindo da planilha do comercial.</p></div>`;
   host.innerHTML=html;
   host.querySelectorAll('.xs-lv .chip').forEach(b=>b.addEventListener('click',()=>{ ST.xsLevel=b.dataset.lv; renderXSales(cfg,fn,rng,isTudo); }));
+  host.querySelectorAll('tbody tr[data-lv]').forEach(tr=>tr.addEventListener('click',e=>{ selToggle(tr.dataset.lv,decodeURIComponent(tr.dataset.sk),e.ctrlKey||e.metaKey); const y=window.scrollY; renderPage(); window.scrollTo(0,y); }));
 }
 /* ---- 11: árvore de otimização ---- */
 function newNode(name){ return {name,spend:0,leads:0,impr:0,clicks:0,lpv:0,vd:0,fv:0,vc:0,fc:0,kids:{}}; }
@@ -592,20 +632,26 @@ function renderTree(cfg,fn,rng,isTudo){
   const cells=n=>{ const cpl=n.leads>0&&n.spend>0?dv(n.spend,n.leads):null, cpm=n.impr>0&&n.spend>0?dv(n.spend,n.impr)*1000:null, ctr=n.impr>0?dv(n.clicks,n.impr):null, cpc=n.clicks>0&&n.spend>0?dv(n.spend,n.clicks):null;
     return `<td>${money0(n.spend)}</td><td>${cpm!=null?money(cpm):'—'}</td><td>${ctr!=null?pctr(ctr):'—'}</td><td>${cpc!=null?money(cpc):'—'}</td><td>${n.lpv>0?intf(n.lpv):'—'}</td><td>${intf(n.leads)}</td><td>${cpl!=null?cplPill(cpl,med):'—'}</td><td>${sig(actTag(n,med))}</td>
       <td>${n.vd>0?'<b>'+intf(n.vd)+'</b> <span class="muted">'+money0(n.fv)+'</span>':'—'}</td>${roasCell(n.fv,n.spend)}<td>${(n.vc>0||n.fc>0)?'<b>'+intf(n.vc)+'</b> <span class="muted">'+money0(n.fc)+'</span>':'—'}</td>${roasCell(n.fv+n.fc,n.spend)}`; };
-  const row=(n,lvl,key,hasKids)=>{ let mark=''; if(hasKids){ const ca=countAccel(n,med); if(ca>0&&actTag(n,med).t!=='Acelerar') mark=`<span class="accel" title="${ca} item(ns) para acelerar dentro">▲ ${ca}</span>`; }
+  const row=(n,lvl,key,hasKids,lv,sk)=>{ const on=ST.sel[lv].has(sk); let mark=''; if(hasKids){ const ca=countAccel(n,med); if(ca>0&&actTag(n,med).t!=='Acelerar') mark=`<span class="accel" title="${ca} item(ns) para acelerar dentro">▲ ${ca}</span>`; }
     const caret=hasKids?`<span class="caret${exp[key]?' open':''}">▶</span>`:'<span class="caret leaf">•</span>';
-    return `<tr class="lvl${lvl}${hasKids?' parent':''}" data-key="${encodeURIComponent(key)}"><td class="dim"><span class="tname" title="${esc(n.name)}">${caret}<span class="tn">${esc(prettyName(n.name))}</span>${mark}</span></td>${cells(n)}</tr>`; };
+    return `<tr class="lvl${lvl}${hasKids?' parent':''}${on?' sel':''}" data-key="${encodeURIComponent(key)}" data-lv="${lv}" data-sk="${encodeURIComponent(sk)}"><td class="dim"><span class="tname" title="${esc(n.name)}">${caret}<span class="tn">${esc(prettyName(n.name))}</span>${mark}</span></td>${cells(n)}</tr>`; };
   const out=[];
-  order.forEach(cK=>{ const c=camps[cK], cKey='c:'+cK; out.push(row(c,0,cKey,Object.keys(c.kids).length>0));
-    if(exp[cKey]) skeys(c.kids).forEach(sK=>{ const s=c.kids[sK], sKey=cKey+'|s:'+sK; out.push(row(s,1,sKey,Object.keys(s.kids).length>0));
-      if(exp[sKey]) skeys(s.kids).forEach(aK=>out.push(row(s.kids[aK],2,sKey+'|a:'+aK,false))); }); });
+  order.forEach(cK=>{ const c=camps[cK], cKey='c:'+cK; out.push(row(c,0,cKey,Object.keys(c.kids).length>0,'c',cK));
+    if(exp[cKey]) skeys(c.kids).forEach(sK=>{ const s=c.kids[sK], sKey=cKey+'|s:'+sK; out.push(row(s,1,sKey,Object.keys(s.kids).length>0,'s',cK+SEP+sK));
+      if(exp[sKey]) skeys(s.kids).forEach(aK=>out.push(row(s.kids[aK],2,sKey+'|a:'+aK,false,'a',cK+SEP+sK+SEP+aK))); }); });
   if(!out.length) out.push(`<tr><td class="dim" colspan="${TREE_COLS.length}" style="color:var(--muted)">Sem dados no período.</td></tr>`);
   const tw=TREE_COLS.reduce((s,c)=>s+c.w,0);
   const t=$('fTree'); t.style.width=tw+'px';
   t.innerHTML='<colgroup>'+TREE_COLS.map(c=>`<col style="width:${c.w}px">`).join('')+'</colgroup><thead><tr>'+TREE_COLS.map(c=>{ const on=ss.key===c.k; return `<th class="${c.k==='name'?'dim ':''}${on?(ss.rev?'sorted-asc':'sorted-desc'):''}" data-col="${c.k}">${c.l}</th>`; }).join('')+'</tr></thead><tbody>'+out.join('')+'</tbody>';
   $('fTreeLeg').innerHTML=`<span>${sig({t:'Acelerar',c:'go'})} CPL ≤ 0,8× a mediana</span><span>${sig({t:'Manter',c:'keep'})} entre 0,8× e 1,35×</span><span>${sig({t:'Revisar',c:'bad'})} CPL ≥ 1,35×</span><span>${sig({t:'Atenção',c:'bad'})} gastou sem lead</span><span>${sig({t:'Dado insuficiente',c:'wait'})} menos de 15 leads</span><span class="muted">mediana de CPL dos anúncios no período: <b>${med?money(med):'—'}</b> · ROAS: verde ≥ 1 · amarelo 0,7–1 · vermelho &lt; 0,7</span>`;
   t.querySelectorAll('thead th').forEach(th=>th.addEventListener('click',()=>{ const k=th.dataset.col; if(ss.key===k) ss.rev=!ss.rev; else { ss.key=k; ss.rev=false; } renderTree(cfg,fn,rng,isTudo); }));
-  t.querySelectorAll('tr.parent').forEach(tr=>tr.addEventListener('click',()=>{ const k=decodeURIComponent(tr.dataset.key); exp[k]=!exp[k]; renderTree(cfg,fn,rng,isTudo); }));
+  // seta = abre/fecha · clique na linha = filtra a aba inteira (Ctrl/⌘ = vários)
+  t.querySelectorAll('tbody tr[data-lv]').forEach(tr=>tr.addEventListener('click',e=>{
+    if(e.target.closest('.caret')&&tr.classList.contains('parent')){ const k=decodeURIComponent(tr.dataset.key); exp[k]=!exp[k]; renderTree(cfg,fn,rng,isTudo); return; }
+    const sk=decodeURIComponent(tr.dataset.sk);
+    selToggle(tr.dataset.lv,sk,e.ctrlKey||e.metaKey);
+    if(tr.classList.contains('parent')&&!exp[decodeURIComponent(tr.dataset.key)]) exp[decodeURIComponent(tr.dataset.key)]=true;
+    const y=window.scrollY; renderPage(); window.scrollTo(0,y); }));
 }
 
 /* =====================================================================
@@ -668,6 +714,7 @@ function setPage(p,noScroll){
   if(!PAGES[p]) p='total';
   // filtro de evento é do funil: ao trocar de produto, volta para "Tudo"
   if(ST.evPicked&&(!CFG[p]||CFG[p].salesKey!==ST.evKey)){ ST.evPicked=false; ST.period='tudo'; ST.custom=null; }
+  if(p!==ST.page) selClear();
   ST.page=p; ST.onlyTracked=false;
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.page===p));
   $('ptitle').textContent=PAGES[p]; $('navToggle').checked=false;
@@ -729,7 +776,7 @@ $('ppApply').addEventListener('click',ppApply); $('ppCancel').addEventListener('
 $('periodPop').addEventListener('click',e=>e.stopPropagation());
 document.addEventListener('click',()=>{ if(ppIsOpen()) ppClose(); });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&ppIsOpen()) ppClose(); });
-$('clearBtn').addEventListener('click',()=>{ ST.period='tudo'; ST.custom=null; ST.evPicked=false; ST.onlyTracked=false; syncPeriodLabel(); renderPage(); });
+$('clearBtn').addEventListener('click',()=>{ selClear(); ST.period='tudo'; ST.custom=null; ST.evPicked=false; ST.onlyTracked=false; syncPeriodLabel(); renderPage(); });
 $('refreshBtn').addEventListener('click',function(){ this.classList.add('loading'); location.replace(location.pathname+'?t='+Date.now()+location.hash); });
 window.addEventListener('hashchange',()=>{ const h=location.hash.slice(1); if(PAGES[h]&&h!==ST.page) setPage(h); });
 
