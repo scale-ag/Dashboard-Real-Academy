@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Real Academy · Painel de Captação</title>
+<script>try{if(localStorage.getItem('dm_theme')==='light')document.documentElement.removeAttribute('data-theme')}catch(e){}</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="hm.css?t=20261215a">
+<link rel="stylesheet" href="funil.css?t=20261215a">
+<link rel="stylesheet" href="ra.css?t=20261215a">
+</head>
+<body>
+<input type="checkbox" id="navToggle">
+<div id="app">
+  <aside class="sidebar">
+    <div class="logo"><div class="logo-main">Real Academy</div><div class="logo-sub">Captação · Meta Ads</div></div>
+    <div class="nav-scroll">
+      <div class="sec">Visão</div>
+      <div class="nav-item active" data-page="total"><span class="fdot" style="background:var(--f-total)"></span> Visão Geral</div>
+      <div class="sec">Growth</div>
+      <div class="nav-item" data-page="growth-all"><span class="fdot" style="background:var(--f-growth)"></span> Growth · Geral</div>
+      <div class="nav-item sub" data-page="growth-popup"><span class="fdot" style="background:var(--f-growth)"></span> Pop-up</div>
+      <div class="nav-item sub" data-page="growth-type"><span class="fdot" style="background:var(--f-growth)"></span> Typeform</div>
+      <div class="sec">Flow</div>
+      <div class="nav-item" data-page="flow-all"><span class="fdot" style="background:var(--f-flow)"></span> Flow · Geral</div>
+      <div class="nav-item sub" data-page="flow-popup"><span class="fdot" style="background:var(--f-flow)"></span> Pop-up</div>
+      <div class="nav-item sub" data-page="flow-type"><span class="fdot" style="background:var(--f-flow)"></span> Typeform</div>
+      <div class="sec">Outros funis</div>
+      <div class="nav-item" data-page="build"><span class="fdot" style="background:var(--f-build)"></span> Build · Pop-up</div>
+      <div class="nav-item" data-page="arremate"><span class="fdot" style="background:var(--f-arremate)"></span> Arremate · Pop-up</div>
+      <div class="nav-item" data-page="experience"><span class="fdot" style="background:var(--f-experience)"></span> Experience · Pop-up</div>
+      <div class="sec">Comercial</div>
+      <div class="nav-item" data-page="compare"><span class="ic">▤</span> Comparativo Diário</div>
+    </div>
+    <div class="foot">Somente leitura · atualiza ~30 min<br><span id="buildFoot"></span></div>
+  </aside>
+
+  <div class="main-area">
+    <div class="topbar">
+      <label class="ham" for="navToggle" title="Menu">☰</label>
+      <div class="ptitle" id="ptitle">Visão Geral</div>
+      <div class="sep"></div>
+      <div class="period-picker" id="periodPicker">
+        <button class="btn period-btn" id="periodBtn" aria-haspopup="true" aria-expanded="false">
+          <span class="period-ic">🗓</span>
+          <span class="period-label" id="periodBtnLabel">Tudo</span>
+          <span class="period-caret">▾</span>
+        </button>
+        <div class="period-pop" id="periodPop" hidden>
+          <div class="pp-body">
+            <div class="pp-presets" id="ppPresets"></div>
+            <div class="pp-cals">
+              <div class="pp-cal" id="ppCalFrom"></div>
+              <div class="pp-cal" id="ppCalTo"></div>
+            </div>
+          </div>
+          <div class="pp-foot">
+            <div class="pp-range" id="ppRange"></div>
+            <div class="pp-actions">
+              <button class="btn" id="ppCancel">Cancelar</button>
+              <button class="btn primary" id="ppApply">Aplicar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <button class="btn" id="clearBtn">Remover filtros</button>
+      <div class="sep"></div>
+      <span class="tax-badge" title="Todo gasto do Meta é multiplicado por 1,1385">Imposto Meta ×1,1385 incluso</span>
+      <button class="btn" id="themeBtn" title="Alternar tema claro/escuro">◐ Tema</button>
+      <div class="spacer"></div>
+      <div class="updated" id="updated"></div>
+      <button class="btn primary" id="refreshBtn"><span class="spin">↻</span> Atualizar Dados</button>
+    </div>
+
+    <div class="page-content">
+      <div class="page hm active" id="host"></div>
+      <div class="foot">Real Academy · dados agregados, somente leitura das planilhas (nenhum nome, e-mail ou telefone é publicado) · imposto Meta de 13,85% incluso em todo investimento e métrica de custo · gasto de Growth e Flow dividido entre Typeform e Pop-up sem duplicação · leads ligados à campanha, conjunto e anúncio pela UTM.</div>
+    </div>
+  </div>
+</div>
+
+<script>document.write('<script src="data.js?t='+Date.now()+'"><\/script>');</script>
+<script src="ra.js?t=20261215a"></script>
+</body>
+</html>
