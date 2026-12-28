@@ -377,7 +377,7 @@ function renderSteps(cfg,a,p,s,prodLeads){
     step('Cliques no link',intf(a.clicks),[['CPC',money(dv(a.spend,a.clicks))],['CTR',pctr(dv(a.clicks,a.impr))]],'--c1',delta(a.clicks,p.clicks))+
     step('Visualizações da página',intf(a.lpv),[['Custo/visualização',money(dv(a.spend,a.lpv))],['Connect rate',pctr(dv(a.lpv,a.clicks))]],'--c4',delta(a.lpv,p.lpv))+
     step('Leads',intf(a.leads),[['CPL',money(cpl),'cac'],['Conv. da página',pctr(dv(a.leads,a.lpv))],['CPL s/ imposto',money(dv(a.spendRaw,a.leads))]],'--heat-fat',delta(a.leads,p.leads)+(ok(pcpl)&&pcpl>0?' <span class="dl-sub">CPL '+delta(cpl,pcpl,true)+'</span>':''))+
-    step(s.crossed?'Conversão em vendas (cruzadas)':'Conversão em vendas',pct2r(conv),[[s.crossed?'Ingressos cruzados':'Ingressos',intf(s.ing)],['Custo por venda',s.ing?money0(cpv):'—','roas']],'--tier-funil','');
+    step(s.crossed?'Conversão em vendas (cruzadas)':'Conversão em vendas',pct2r(conv),[['Ingressos',intf(s.ing)],['Custo por venda',s.ing?money0(cpv):'—','roas']],'--tier-funil','');
 }
 function renderHF(a,s){
   const steps=[['Impressões',a.impr,null,'quem viu o anúncio'],['Cliques',a.clicks,['CTR',dv(a.clicks,a.impr),'clica','clicam']],
@@ -416,7 +416,7 @@ function renderDaily(fn,rng,days,cfg,sel){
   const COLS=[['date','Data','dim',96],['wd','Dia','dim',52],['sp','Investimento','brl',118,'--heat-gasto'],['im','Impressões','int',104,'--heat-fat'],['cpm','CPM','brl',88,'--heat-gasto'],
     ['ck','Cliques','int',82,'--heat-fat'],['ctr','CTR','pct',70,'--heat-fat'],['cpc','CPC','brl',80,'--heat-gasto'],['lp','Visualizações','int',104,'--heat-fat'],['cr','Connect rate','pct',110,'--heat-fat'],
     ['cpv','Custo/visualiz.','brl',124,'--heat-gasto'],['ld','Leads','int',72,'--heat-fat'],['conv','Conv. página','pct',110,'--heat-fat'],['cpl','CPL','cpl',104],
-    ['vd',useCom?'Vendas':'Vendas cruz.','int',92,'--heat-fat'],['fv',useCom?'Faturamento':'Fat. cruzado','brl0',118,'--heat-fat'],['roas','ROAS','roas',84],['cpa','Custo/venda','brl0',104,'--heat-gasto'],['cvv','Lead→venda','pct',96,'--heat-fat']];
+    ['vd','Vendas','int',92,'--heat-fat'],['fv','Faturamento','brl0',118,'--heat-fat'],['roas','ROAS','roas',84],['cpa','Custo/venda','brl0',104,'--heat-gasto'],['cvv','Lead→venda','pct',96,'--heat-fat']];
   const ext={}; COLS.forEach(c=>{ if(c[4]){ const vs=rows.map(r=>r[c[0]]).filter(v=>v!=null&&isFinite(v)); ext[c[0]]=vs.length?[Math.min(...vs),Math.max(...vs)]:null; } });
   const fmt=(t,v)=>v==null||!isFinite(v)?'—':(t==='brl'?money(v):t==='brl0'?money0(v):t==='int'?intf(v):t==='pct'?pct2r(v):v);
   const cell=(c,r)=>{ const k=c[0], v=r[k];
@@ -432,7 +432,7 @@ function renderDaily(fn,rng,days,cfg,sel){
   const TV=rows.reduce((o,r)=>{ o.v+=r.vd; o.f+=r.fv; return o; },{v:0,f:0});
   const tot={vd:TV.v,fv:TV.f,roas:T.sp>0?TV.f/T.sp:null,cpa:TV.v>0?T.sp/TV.v:null,cvv:T.ld>0?TV.v/T.ld:null,sp:T.sp,im:T.im,ck:T.ck,lp:T.lp,ld:T.ld,cpm:T.im>0?T.sp/T.im*1000:null,ctr:T.im>0?T.ck/T.im:null,cpc:T.ck>0?T.sp/T.ck:null,cr:T.ck>0?T.lp/T.ck:null,cpv:T.lp>0?T.sp/T.lp:null,conv:T.lp>0?T.ld/T.lp:null,cpl:T.ld>0?T.sp/T.ld:null};
   const foot='<tfoot><tr>'+COLS.map(c=>{ const k=c[0]; if(k==='date') return '<td class="dim">Total</td>'; if(k==='wd') return '<td></td>'; return `<td>${k==='cpl'?(tot.cpl!=null?money(tot.cpl):'—'):(k==='roas'?(tot.roas!=null?roasf(tot.roas):'—'):fmt(c[2],tot[k]))}</td>`; }).join('')+'</tr></tfoot>';
-  const nt=$('fDailyNote'); if(nt) nt.innerHTML=useCom?'Vendas = <b>ingressos da planilha do comercial</b> (número oficial) · ROAS = faturamento ÷ investimento do dia':'Vendas = <b>ingressos cruzados</b> (compradores da aba Vendas ligados aos leads '+(sel?'dos itens filtrados':'deste formulário')+'), na data da compra · a venda oficial do comercial não é separada por formulário nem por campanha';
+  const nt=$('fDailyNote'); if(nt) nt.innerHTML=useCom?'Vendas = <b>ingressos da planilha do comercial</b> (número oficial) · ROAS = faturamento ÷ investimento do dia':'Vendas = <b>compradores da aba Vendas (Eduzz)</b> ligados aos leads '+(sel?'dos itens filtrados':'deste formulário')+', na data da compra · a venda oficial do comercial não é separada por formulário nem por campanha';
   const t=$('fDaily'); t.innerHTML=head+'<tbody>'+body+'</tbody>'+foot; t.style.width=tw+'px'; t.style.minWidth='100%';
 }
 
