@@ -405,34 +405,37 @@ function renderCombo(cfg,days){
 /* ---- 9: visão diária ---- */
 function renderDaily(fn,rng,days,cfg,sel){
   // vendas do dia: comercial (oficial) nas abas de funil inteiro; nas abas por formulário ou com filtro de campanha = vendas cruzadas (aba Vendas)
-  const useCom=(cfg.isAll||cfg.standalone)&&!sel, SV={};
-  if(useCom) salesRows(cfg.salesKey).forEach(r=>{ const x=SV[r.d]||(SV[r.d]={v:0,f:0}); x.v+=r.ingressos||0; x.f+=r.fat||0; });
-  else fn._grain.forEach(r=>{ if(!r.vd&&!r.fv) return; const x=SV[r.date]||(SV[r.date]={v:0,f:0}); x.v+=r.vd; x.f+=r.fv; });
-  const rows=days.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(r=>{ const sp=r.sp||0, im=r.im||0, ck=r.ck||0, lp=r.lp||0, ld=r.ld||0, sv=SV[r.date]||{v:0,f:0};
+  // Vendas = planilha do comercial (total do funil, oficial) · Vendas cruz. = compradores da aba Vendas ligados aos leads desta aba/filtro
+  const useCom=(cfg.isAll||cfg.standalone)&&!sel, SC={}, SX={};
+  if(cfg.salesKey) salesRows(cfg.salesKey).forEach(r=>{ const x=SC[r.d]||(SC[r.d]={v:0,f:0}); x.v+=r.ingressos||0; x.f+=r.fat||0; });
+  fn._grain.forEach(r=>{ if(!r.vd&&!r.fv) return; const x=SX[r.date]||(SX[r.date]={v:0,f:0}); x.v+=r.vd||0; x.f+=r.fv||0; });
+  const SV=useCom?SC:SX;
+  const rows=days.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(r=>{ const sp=r.sp||0, im=r.im||0, ck=r.ck||0, lp=r.lp||0, ld=r.ld||0, sv=SV[r.date]||{v:0,f:0}, sc=SC[r.date]||{v:0,f:0}, sx=SX[r.date]||{v:0,f:0};
     return {date:r.date,sp,im,ck,lp,ld,cpm:im>0?sp/im*1000:null,ctr:im>0?ck/im:null,cpc:ck>0?sp/ck:null,cr:ck>0?lp/ck:null,cpv:lp>0?sp/lp:null,conv:lp>0?ld/lp:null,cpl:ld>0&&sp>0?sp/ld:null,
-      vd:sv.v,fv:sv.f,roas:sp>0&&sv.f>0?sv.f/sp:(sv.f>0?null:0),cpa:sv.v>0&&sp>0?sp/sv.v:null,cvv:ld>0?sv.v/ld:null}; });
+      vd:sc.v,fv:sc.f,vx:sx.v,fx:sx.f,rf:sv.f,roas:sp>0&&sv.f>0?sv.f/sp:(sv.f>0?null:0),cpa:sv.v>0&&sp>0?sp/sv.v:null,cvv:ld>0?sv.v/ld:null}; });
   const med=median(rows.map(r=>r.cpl));
   // heatmap por coluna: custo em vermelho, volume/taxa em verde
   const COLS=[['date','Data','dim',96],['wd','Dia','dim',52],['sp','Investimento','brl',118,'--heat-gasto'],['im','Impressões','int',104,'--heat-fat'],['cpm','CPM','brl',88,'--heat-gasto'],
     ['ck','Cliques','int',82,'--heat-fat'],['ctr','CTR','pct',70,'--heat-fat'],['cpc','CPC','brl',80,'--heat-gasto'],['lp','Visualizações','int',104,'--heat-fat'],['cr','Connect rate','pct',110,'--heat-fat'],
     ['cpv','Custo/visualiz.','brl',124,'--heat-gasto'],['ld','Leads','int',72,'--heat-fat'],['conv','Conv. página','pct',110,'--heat-fat'],['cpl','CPL','cpl',104],
-    ['vd','Vendas','int',92,'--heat-fat'],['fv','Faturamento','brl0',118,'--heat-fat'],['roas','ROAS','roas',84],['cpa','Custo/venda','brl0',104,'--heat-gasto'],['cvv','Lead→venda','pct',96,'--heat-fat']];
+    ['vd','Vendas','int',84,'--heat-fat'],['fv','Faturamento','brl0',116,'--heat-fat'],['vx','Vendas cruz.','int',100,'--heat-fat'],['fx','Fat. cruzado','brl0',116,'--heat-fat'],['roas','ROAS','roas',84],['cpa','Custo/venda','brl0',104,'--heat-gasto'],['cvv','Lead→venda','pct',96,'--heat-fat']];
   const ext={}; COLS.forEach(c=>{ if(c[4]){ const vs=rows.map(r=>r[c[0]]).filter(v=>v!=null&&isFinite(v)); ext[c[0]]=vs.length?[Math.min(...vs),Math.max(...vs)]:null; } });
   const fmt=(t,v)=>v==null||!isFinite(v)?'—':(t==='brl'?money(v):t==='brl0'?money0(v):t==='int'?intf(v):t==='pct'?pct2r(v):v);
   const cell=(c,r)=>{ const k=c[0], v=r[k];
     if(k==='date') return `<td class="dim">${brdate(r.date)}</td>`; if(k==='wd') return `<td class="dim">${weekday(r.date)}</td>`;
     if(k==='cpl') return `<td>${v!=null?cplPill(v,med):'—'}</td>`;
-    if(k==='roas') return `<td>${r.fv>0?(r.sp>0?roasPill(v):'<span class="vpill cp-g">s/ gasto</span>'):'—'}</td>`;
+    if(k==='roas') return `<td>${r.rf>0?(r.sp>0?roasPill(v):'<span class="vpill cp-g">s/ gasto</span>'):'—'}</td>`;
     const e=ext[k], st=e&&v!=null&&e[1]>e[0]?heatBg(c[4],(v-e[0])/(e[1]-e[0])):'';
     return `<td style="${st}">${fmt(c[2],v)}</td>`; };
   const tw=COLS.reduce((s,c)=>s+c[3],0);
   const head='<colgroup>'+COLS.map(c=>`<col style="width:${c[3]}px">`).join('')+'</colgroup><thead><tr>'+COLS.map(c=>`<th class="${c[2]==='dim'?'dim':''}">${c[1]}</th>`).join('')+'</tr></thead>';
   const body=rows.length?rows.map(r=>'<tr>'+COLS.map(c=>cell(c,r)).join('')+'</tr>').join(''):`<tr><td class="dim" colspan="${COLS.length}" style="color:var(--muted)">Sem dados datados no período.</td></tr>`;
   const a=aggFunnel(fn,rng,false), T={sp:a.spend,im:a.impr,ck:a.clicks,lp:a.lpv,ld:a.leads};
-  const TV=rows.reduce((o,r)=>{ o.v+=r.vd; o.f+=r.fv; return o; },{v:0,f:0});
-  const tot={vd:TV.v,fv:TV.f,roas:T.sp>0?TV.f/T.sp:null,cpa:TV.v>0?T.sp/TV.v:null,cvv:T.ld>0?TV.v/T.ld:null,sp:T.sp,im:T.im,ck:T.ck,lp:T.lp,ld:T.ld,cpm:T.im>0?T.sp/T.im*1000:null,ctr:T.im>0?T.ck/T.im:null,cpc:T.ck>0?T.sp/T.ck:null,cr:T.ck>0?T.lp/T.ck:null,cpv:T.lp>0?T.sp/T.lp:null,conv:T.lp>0?T.ld/T.lp:null,cpl:T.ld>0?T.sp/T.ld:null};
+  const TC=rows.reduce((o,r)=>{ o.v+=r.vd; o.f+=r.fv; o.xv+=r.vx; o.xf+=r.fx; return o; },{v:0,f:0,xv:0,xf:0});
+  const TV=useCom?{v:TC.v,f:TC.f}:{v:TC.xv,f:TC.xf};
+  const tot={vd:TC.v,fv:TC.f,vx:TC.xv,fx:TC.xf,roas:T.sp>0?TV.f/T.sp:null,cpa:TV.v>0?T.sp/TV.v:null,cvv:T.ld>0?TV.v/T.ld:null,sp:T.sp,im:T.im,ck:T.ck,lp:T.lp,ld:T.ld,cpm:T.im>0?T.sp/T.im*1000:null,ctr:T.im>0?T.ck/T.im:null,cpc:T.ck>0?T.sp/T.ck:null,cr:T.ck>0?T.lp/T.ck:null,cpv:T.lp>0?T.sp/T.lp:null,conv:T.lp>0?T.ld/T.lp:null,cpl:T.ld>0?T.sp/T.ld:null};
   const foot='<tfoot><tr>'+COLS.map(c=>{ const k=c[0]; if(k==='date') return '<td class="dim">Total</td>'; if(k==='wd') return '<td></td>'; return `<td>${k==='cpl'?(tot.cpl!=null?money(tot.cpl):'—'):(k==='roas'?(tot.roas!=null?roasf(tot.roas):'—'):fmt(c[2],tot[k]))}</td>`; }).join('')+'</tr></tfoot>';
-  const nt=$('fDailyNote'); if(nt) nt.innerHTML=useCom?'Vendas = <b>ingressos da planilha do comercial</b> (número oficial) · ROAS = faturamento ÷ investimento do dia':'Vendas = <b>compradores da aba Vendas (Eduzz)</b> ligados aos leads '+(sel?'dos itens filtrados':'deste formulário')+', na data da compra · a venda oficial do comercial não é separada por formulário nem por campanha';
+  const nt=$('fDailyNote'); if(nt) nt.innerHTML='<b>Vendas</b> = ingressos da planilha do comercial, número oficial do funil inteiro'+(useCom?'':' (o comercial não separa por formulário nem por campanha, então aqui aparece o total do funil)')+' · <b>Vendas cruz.</b> = compradores da aba Vendas (Eduzz) ligados aos leads '+(sel?'dos itens filtrados':(useCom?'deste funil':'deste formulário'))+', na data da compra · ROAS, custo/venda e lead→venda usam '+(useCom?'Vendas':'Vendas cruz.')+' ÷ o investimento '+(useCom?'do dia':'desta aba');
   const t=$('fDaily'); t.innerHTML=head+'<tbody>'+body+'</tbody>'+foot; t.style.width=tw+'px'; t.style.minWidth='100%';
 }
 
